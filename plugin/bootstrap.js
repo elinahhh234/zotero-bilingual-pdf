@@ -253,7 +253,7 @@ function removeBadges(win) {
 const RANK_COLORS = { "SCI": ["#0d9488", "#fff"], "1区": ["#e64c4c", "#fff"], "2区": ["#f0932b", "#fff"],
   "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"], IF: ["#e64c4c", "#fff"] };
 let rankTable = null;
-let rankColumn = null;
+let rankColumns = [];
 
 function plainName(name) {
   return (name || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
@@ -319,12 +319,17 @@ function findRank(item) {
   return tag ? { conference: { tag } } : null;
 }
 
+function impactFactor(item) {
+  const value = findRank(item)?.journal?.if;
+  return value == null ? "" : Number(value).toFixed(1);
+}
+
 /* 单元格的值同时用来排序,所以分区写在前面 */
 function rankText(item) {
   const { journal, conference } = findRank(item) || {};
   if (conference) return conference.tag;
   if (!journal) return "";
-  if (rankTable.showIF) return journal.if == null ? "" : Number(journal.if).toFixed(1);
+  if (rankTable.showIF) return impactFactor(item);
   return [journal.zone && journal.zone + "区", journal.sci && "SCI"].filter(Boolean).join(" ");
 }
 
@@ -336,19 +341,25 @@ function rankTip(text) {
 
 async function addRankColumn() {
   const table = await loadRanks();
-  if (!alive || rankColumn) return;
+  if (!alive || rankColumns.length) return;
   rankTable = table;
-  rankColumn = Zotero.ItemTreeManager.registerColumn({
-    dataKey: "journalRank",
-    label: table.showIF ? "IF" : "期刊分区",
+  registerRankColumn("journalRank", table.showIF ? "IF" : "期刊分区", false, rankText);
+  // 中文时另有一列影响因子,默认隐藏,右键列标题可以打开;其他语言时上面那列已经是 IF
+  if (!table.showIF) registerRankColumn("impactFactor", "影响因子", true, impactFactor);
+}
+
+function registerRankColumn(dataKey, label, hidden, dataProvider) {
+  const key = Zotero.ItemTreeManager.registerColumn({
+    dataKey,
+    label,
     pluginID: "bilingual-pdf@local.zotero",
     enabledTreeIDs: ["main"],
-    hidden: false,
+    hidden,
     width: "95",
     minWidth: 40,
     staticWidth: true,
     zoteroPersist: ["width", "hidden", "sortDirection"],
-    dataProvider: item => rankText(item),
+    dataProvider: item => dataProvider(item),
     renderCell(index, data, column, isFirstColumn, doc) {
       const cell = doc.createElement("span");
       cell.className = `cell ${column.className}`;
@@ -367,11 +378,13 @@ async function addRankColumn() {
       return cell;
     },
   });
+  if (key) rankColumns.push(key);
 }
 
 function removeRankColumn() {
-  if (rankColumn) Zotero.ItemTreeManager.unregisterColumn(rankColumn);
-  rankColumn = rankTable = null;
+  for (const key of rankColumns) Zotero.ItemTreeManager.unregisterColumn(key);
+  rankColumns = [];
+  rankTable = null;
 }
 
 /* 选中 PDF 就用它;选中条目就找第一个不是译文的 PDF */
