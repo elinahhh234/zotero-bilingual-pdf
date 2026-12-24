@@ -176,12 +176,15 @@ function removeMenu(win) {
 }
 
 /* ---- 标题后面的绿色"译"徽标:条目下有译文 PDF 就显示(沉浸式翻译的译文也算) ---- */
+function isTranslation(a) {
+  return /(dual|_translation)\.pdf$/i.test(a.attachmentFilename || "") || a.hasTag("BabelDOC_translated");
+}
+
 function hasTranslation(item) {
   if (!item?.isRegularItem?.()) return false;
   return item.getAttachments().some(id => {
     const a = Zotero.Items.get(id);
-    if (!a || a.deleted || !a.isPDFAttachment()) return false;
-    return /_(dual|translation)\.pdf$/i.test(a.attachmentFilename || "") || a.hasTag("BabelDOC_translated");
+    return a && !a.deleted && a.isPDFAttachment() && isTranslation(a);
   });
 }
 
@@ -278,7 +281,7 @@ async function loadRanks() {
 
 /* 不在 conferences.json 里的会议:只取原文写明的缩写,找不到就返回空,不用首字母去猜 */
 const NOT_CONFERENCE = new Set(("IEEE ACM CVF RSJ IET IEE SPIE IFIP IFAC AIP IOP ASME AIAA USENIX SIAM IAPR EURASIP OSA " +
-  "SIG USA UK UAE EU CMOS VLSI ULSI LSI RF IC ICS AI ML IOT MEMS EMC HPC GPU FPGA LNCS LNAI CCIS ISBN ISSN DOI").split(" "));
+  "MTT SSCS CASS CAS EDS AP EMBS COMSOC CEDA PELS SIG USA UK UAE EU CMOS VLSI ULSI LSI RF IC ICS AI ML IOT MEMS EMC HPC GPU FPGA LNCS LNAI CCIS ISBN ISSN DOI").split(" "));
 
 function acronym(text) {
   const word = text.trim().replace(/\s*['’]?(19|20)?\d\d$/, "").replace(/^(19|20)\d\d\s*/, "").trim();
@@ -318,6 +321,8 @@ function findRank(item) {
   const conference = rankTable.conferences.find(c => names.some(n => c.match.test(n)) || c.doi?.test(doi));
   if (conference) return { conference };
   if (Zotero.ItemTypes.getName(item.itemTypeID) !== "conferencePaper") return null;
+  // 类型标成会议论文的期刊文章:不把期刊的缩写当成会议
+  if (names.some(n => /\b(journal|transactions|letters|magazine)\b/.test(n))) return null;
   const tag = conferenceAcronym(rawNames, item.getField("series") || "", doi);
   return tag ? { conference: { tag } } : null;
 }
@@ -399,7 +404,7 @@ async function sourcePDF(item) {
   if (item.isPDFAttachment()) return item;
   if (!item.isRegularItem()) return null;
   const best = await item.getBestAttachments();
-  return best.find(a => a.isPDFAttachment() && !/dual\.pdf$/i.test(a.attachmentFilename)) || null;
+  return best.find(a => a.isPDFAttachment() && !isTranslation(a)) || null;
 }
 
 function notify(title) {
@@ -502,7 +507,9 @@ async function translateOne(pdf, { pw, line }, lang) {
       options.collections = pdf.getCollections();
     }
     const added = await Zotero.Attachments.importFromFile(options);
-    added.setField("title", PathUtils.filename(result.path));
+    // Zotero 按标题给附件排序:标题以原文的标题开头,译文就排在原文后面
+    const label = (await languageState()).languages.find(l => l.code === lang)?.label || lang;
+    added.setField("title", `${pdf.getField("title") || pdf.attachmentFilename} - ${label}对照`);
     added.addTag("BabelDOC_translated");
     await added.saveTx();
     line.setProgress(100);

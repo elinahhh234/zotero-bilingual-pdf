@@ -304,9 +304,9 @@ def language_name(code):
 
 
 def load_config():
-    cfg = {"engine": "codex", "codex_model": "gpt-6.2-sol", "codex_effort": "low",
+    cfg = {"engine": "claude", "codex_model": "gpt-6.2-sol", "codex_effort": "low",
            "agy_model": "gemini-4-neon", "agy_effort": "low",
-           "claude_model": "sonnet", "claude_effort": "low",
+           "claude_model": "claude-sonnet-5-6", "claude_effort": "low",
            "openai_base_url": "", "openai_api_key": "", "openai_model": "", "concurrency": 8,
            "fuse_math": True, "split_refs": True, "field": "", "target_lang": "zh-CN"}
     cfg.update(json.loads((HERE / "config.json").read_text(encoding="utf-8-sig")))
