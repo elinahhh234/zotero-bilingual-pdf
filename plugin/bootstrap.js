@@ -507,9 +507,12 @@ async function translateOne(pdf, { pw, line }, lang) {
       options.collections = pdf.getCollections();
     }
     const added = await Zotero.Attachments.importFromFile(options);
-    // Zotero 按标题给附件排序:标题以原文的标题开头,译文就排在原文后面
+    // 标题和 Zotero 自动重命名的格式一样(作者 - 年份 - 标题),和其他翻译插件的译文排在一起
     const label = (await languageState()).languages.find(l => l.code === lang)?.label || lang;
-    added.setField("title", `${pdf.getField("title") || pdf.attachmentFilename} - ${label}对照`);
+    let name = pdf.getField("title") || pdf.attachmentFilename;
+    try { if (pdf.parentItem) name = Zotero.Attachments.getFileBaseNameFromItem(pdf.parentItem) || name; }
+    catch (e) { Zotero.logError(e); }
+    added.setField("title", `${name} - ${label}对照`);
     added.addTag("BabelDOC_translated");
     await added.saveTx();
     line.setProgress(100);
