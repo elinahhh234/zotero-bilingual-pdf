@@ -180,6 +180,11 @@ function isTranslation(a) {
   return /(dual|_translation)\.pdf$/i.test(a.attachmentFilename || "") || a.hasTag("BabelDOC_translated");
 }
 
+/* 译文附件自己那一行也标"译":标题被截断时靠它和原件区分 */
+function isTranslationFile(item) {
+  return !!item?.isPDFAttachment?.() && isTranslation(item);
+}
+
 function hasTranslation(item) {
   if (!item?.isRegularItem?.()) return false;
   return item.getAttachments().some(id => {
@@ -200,11 +205,11 @@ async function addBadges(win) {
           const item = column.primary && this.getRow(index)?.ref;
           const status = item && statuses.get(item.id);
           if (status) cell.appendChild(statusBadge(win.document, status));
-          else if (item && ![...cell.querySelectorAll("span")].some(s => s.textContent.trim() === "译") && hasTranslation(item)) {
+          else if (item && ![...cell.querySelectorAll("span")].some(s => s.textContent.trim() === "译") && (hasTranslation(item) || isTranslationFile(item))) {
             const badge = win.document.createElement("span");
             badge.className = "bilingual-pdf-badge";
             badge.textContent = "译";
-            badge.title = "已有译文";
+            badge.title = item.isRegularItem() ? "已有译文" : "这是译文";
             badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" +
               "width:1.45em;height:1.45em;margin-inline-start:.45em;border-radius:3px;box-sizing:border-box;" +
               "font-size:.75em;line-height:1;font-weight:600;background:#0d9488;color:#fff;";
