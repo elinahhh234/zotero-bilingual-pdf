@@ -6,4 +6,3 @@ last_run.log
 config.json
 glossary*.csv
 !glossary.circuits.example.csv
-journal_ranks.json

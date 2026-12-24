@@ -247,7 +247,7 @@ function removeBadges(win) {
   view.tree?.invalidate();
 }
 
-/* ---- "期刊分区"列:会议显示缩写,期刊查本地的 journal_ranks.json(可选),不联网 ---- */
+/* ---- "期刊分区"列:会议显示缩写,期刊查本地的 journal_ranks.json,不联网 ---- */
 const RANK_COLORS = { "SCI": ["#0d9488", "#fff"], "1区": ["#e64c4c", "#fff"], "2区": ["#f0932b", "#fff"],
   "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"] };
 let rankTable = null;
@@ -259,7 +259,7 @@ function plainName(name) {
 
 async function loadRanks() {
   const conferences = await readJSON("conferences.json");
-  // 分区数据不随插件分发,没有这个文件时期刊留空
+  // 没有这个文件时期刊留空
   const raw = await IOUtils.exists(rootPath("journal_ranks.json")) ? await readJSON("journal_ranks.json") : { journals: [] };
   return {
     edition: raw.edition,
