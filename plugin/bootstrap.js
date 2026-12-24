@@ -80,6 +80,8 @@ async function chooseLanguage(code) {
   const cfg = await readJSON("config.json");
   cfg.target_lang = code;
   await saveConfig(cfg);
+  removeRankColumn();  // 重新注册:列名和内容随语言变
+  await addRankColumn();
 }
 
 async function chooseModel(choice, effort) {
@@ -247,9 +249,9 @@ function removeBadges(win) {
   view.tree?.invalidate();
 }
 
-/* ---- "期刊分区"列:会议显示缩写,期刊查本地的 journal_ranks.json,不联网 ---- */
+/* ---- "期刊分区"列(中科院分区只对中文读者有意义,目标语言不是中文时改为影响因子 IF):会议显示缩写,期刊查本地的 journal_ranks.json,不联网 ---- */
 const RANK_COLORS = { "SCI": ["#0d9488", "#fff"], "1区": ["#e64c4c", "#fff"], "2区": ["#f0932b", "#fff"],
-  "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"] };
+  "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"], IF: ["#e64c4c", "#fff"] };
 let rankTable = null;
 let rankColumn = null;
 
@@ -262,7 +264,9 @@ async function loadRanks() {
   // 没有这个文件时期刊留空
   const raw = await IOUtils.exists(rootPath("journal_ranks.json")) ? await readJSON("journal_ranks.json") : { journals: [] };
   return {
+    showIF: (await languageState()).code !== "zh-CN",
     edition: raw.edition,
+    ifEdition: raw.if_edition,
     journals: new Map(raw.journals.map(j => [plainName(j.name), j])),
     conferences: conferences.map(c => ({ tag: c.tag, name: c.name,
       match: new RegExp(c.match), doi: c.doi && new RegExp("^10\\.\\d+/(?:" + c.doi + ")", "i") })),
@@ -320,10 +324,12 @@ function rankText(item) {
   const { journal, conference } = findRank(item) || {};
   if (conference) return conference.tag;
   if (!journal) return "";
+  if (rankTable.showIF) return journal.if == null ? "" : Number(journal.if).toFixed(1);
   return [journal.zone && journal.zone + "区", journal.sci && "SCI"].filter(Boolean).join(" ");
 }
 
 function rankTip(text) {
+  if (/^\d+\.\d$/.test(text)) return rankTable?.ifEdition || "";
   const conference = rankTable?.conferences.find(c => c.tag === text);
   return conference ? conference.name : /区|SCI$/.test(text) ? rankTable?.edition || "" : text || "";
 }
@@ -334,7 +340,7 @@ async function addRankColumn() {
   rankTable = table;
   rankColumn = Zotero.ItemTreeManager.registerColumn({
     dataKey: "journalRank",
-    label: "期刊分区",
+    label: table.showIF ? "IF" : "期刊分区",
     pluginID: "bilingual-pdf@local.zotero",
     enabledTreeIDs: ["main"],
     hidden: false,
@@ -349,10 +355,11 @@ async function addRankColumn() {
       cell.title = rankTip(data);
       for (const text of (data || "").split(" ").reverse()) {
         if (!text) continue;
-        const [background, color] = RANK_COLORS[text] || RANK_COLORS.conference;
+        const isIF = /^\d+\.\d$/.test(text);
+        const [background, color] = RANK_COLORS[isIF ? "IF" : text] || RANK_COLORS.conference;
         const tag = doc.createElement("span");
         tag.className = "bilingual-pdf-rank";
-        tag.textContent = text;
+        tag.textContent = isIF ? "IF " + text : text;
         tag.style.cssText = "display:inline-block;padding:0 .45em;margin-inline-end:.3em;border-radius:3px;" +
           `font-size:.85em;line-height:1.5;font-weight:600;background:${background};color:${color};`;
         cell.appendChild(tag);
