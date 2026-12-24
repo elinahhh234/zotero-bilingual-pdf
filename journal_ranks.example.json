@@ -1,0 +1,6 @@
+{
+  "edition": "填写分区表的名称和年份,会显示在鼠标提示里",
+  "journals": [
+    {"name": "Example Journal of Something", "sci": true, "zone": 1}
+  ]
+}

@@ -1,0 +1,77 @@
+# Zotero 论文左右对照翻译
+
+在 Zotero 里右键论文,生成**左英文、右译文**的对照 PDF(默认中文,也可以选德文等),自动挂回原条目。
+
+- 排版用 [BabelDOC](https://github.com/funstory-ai/BabelDOC),保留图、表、公式和版面
+- 翻译用你自己的账号:ChatGPT、Claude、Google Antigravity 的官方命令行,或任何 OpenAI 兼容接口(DeepSeek、Kimi、Ollama 等)
+- 行内公式整体处理,上划线、分数线不会散架;参考文献逐条翻译、逐条对齐
+- 条目标题后显示翻译进度和“译”标记;“期刊分区”列显示会议缩写(ISSCC、VLSI、CVPR……)
+
+目前只支持 **Windows + Zotero 8 或更新版本**。论文内容会发送给你选的模型服务商。
+
+## 安装
+
+1. 安装 [Git](https://git-scm.com/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
+2. 打开 PowerShell,逐行运行(依赖较多,约 900 MB)。**文件夹必须在 `C:\Users\<你>\ZoteroTranslate`**,插件按这个位置找程序:
+   ```powershell
+   git clone https://github.com/elinahhh234/zotero-bilingual-pdf.git "$HOME\ZoteroTranslate"
+   cd "$HOME\ZoteroTranslate"
+   Copy-Item config.example.json config.json
+   uv venv --python 3.13
+   uv pip install -r requirements.txt
+   ```
+   不用 Git 也可以:点 Code → Download ZIP,解压后把文件夹改名为 `ZoteroTranslate`,放到上面的位置,再从 `cd` 那行开始。
+3. 选一种翻译模型并登录(命令行工具需要先装 [Node.js](https://nodejs.org/)):
+
+   | 用什么 | 准备 | `config.json` 的 `engine` |
+   |---|---|---|
+   | Claude 订阅 | `npm i -g @anthropic-ai/claude-code`,再 `claude.cmd auth login` | `claude`(默认) |
+   | ChatGPT 账号 | `npm i -g @openai/codex`,再 `codex.cmd login` | `codex` |
+   | Google Antigravity | 安装 `agy` 命令行,再 `agy login` | `agy` |
+   | API key | 填 `openai_base_url`、`openai_api_key`、`openai_model` | `openai` |
+
+4. Zotero → 工具 → 插件 → 右上角齿轮 → Install Plugin From File… → 选文件夹里的 `bilingual-pdf.xpi`。
+
+## 使用
+
+右键一篇或多篇论文 → **翻译成左右对照 PDF**。多篇会排队,翻译时不要关闭 Zotero。失败时标题后显示红色“翻译失败”,鼠标放上去看原因。
+
+右键 → **对照翻译设置**,可以换目标语言、模型和 effort,下一篇生效。
+
+目标语言有中文、德文、法文、西班牙文、意大利文、荷兰文,清单在 `languages.json`。中文、德文、荷兰文用一页测试文档实际翻译过,其他还没有。原文目前只支持英文。
+
+模型清单在 `models.json`,可以自己增减;你的账号不一定能用里面的每个模型。
+
+不用 Zotero 也能翻译:`.venv\Scripts\python.exe translate.py "论文.pdf"`,可以加 `--lang de` 指定语言
+
+## 按你的领域调整
+
+- **研究领域**:在 `config.json` 填 `"field": "analog and RF integrated circuit design"` 这样的英文描述,翻译用词会更准。留空就按一般学术论文翻译。
+- **术语表(可选)**:新建 `glossary.csv`,第一行是 `source,target`,之后每行一个 `英文,中文`。电路方向可以直接用现成的:`Copy-Item glossary.circuits.example.csv glossary.csv`。这个文件只用于中文;其他语言用 `glossary.<代码>.csv`,如 `glossary.de.csv`
+
+## 会议缩写和期刊分区
+
+会议默认显示缩写,各领域通用。依次从这些地方找:
+
+1. `conferences.json` 里的已知会议(电路、计算机视觉、机器学习、机器人等)
+2. 会议名括号里的缩写,如 `… (SIGMOD)`
+3. IEEE 会议的 DOI
+4. 会议名里的大写缩写,如 `Computer Vision – ECCV 2020`
+
+都找不到就留空,不会用首字母去猜。想补充会议或改显示的文字,编辑 `conferences.json`:`tag` 是显示的文字,`match` 是匹配会议名的正则(小写,标点换成空格),`doi` 可省略。重启 Zotero 生效。
+
+期刊的 SCI 和分区**不随本项目提供**,因为数据的版权不属于本项目。有自己的数据时,按 `journal_ranks.example.json` 的格式存成 `journal_ranks.json`;没有的话期刊留空,不影响其他功能。
+
+## 出错时
+
+- 看 `last_run.log`。它含有你的本地路径和论文文件名,公开贴出来之前先删掉
+- 登录失效:重新运行上表里的登录命令
+- 额度用完:等恢复或换模型。已翻好的段落有缓存
+- 公式显示异常:`config.json` 加 `"fuse_math": false`
+- 参考文献异常:`config.json` 加 `"split_refs": false`
+
+`config.json` 可能含 API key,已经在 `.gitignore` 里,不要发给别人。
+
+## 许可证
+
+[AGPL-3.0](LICENSE)。依赖的 BabelDOC、pdf2zh-next 和 PyMuPDF 也使用 AGPL-3.0。译文仅供个人学习,请遵守论文版权和各模型服务的条款。

@@ -1,0 +1,18 @@
+{
+  "manifest_version": 2,
+  "name": "论文左右对照翻译",
+  "version": "1.6.0",
+  "description": "右键论文,生成左英文、右译文的 PDF 并挂回原条目(本地 BabelDOC)",
+  "applications": {
+    "zotero": {
+      "id": "bilingual-pdf@local.zotero",
+      "update_url": "https://localhost.invalid/updates.json",
+      "strict_min_version": "8.0",
+      "strict_max_version": "10.*"
+    }
+  },
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  }
+}

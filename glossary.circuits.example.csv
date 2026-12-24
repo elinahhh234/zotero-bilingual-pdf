@@ -1,0 +1,24 @@
+﻿source,target
+phase-locked loop,锁相环
+phase detector,鉴相器
+reference spur,参考杂散
+in-band phase noise,带内相位噪声
+jitter,抖动
+root-mean-square jitter,均方根抖动
+sub-sampling,亚采样
+reference-sampling,参考采样
+reference-double-sampling,参考双采样
+charge pump,电荷泵
+loop filter,环路滤波器
+loop bandwidth,环路带宽
+voltage-controlled oscillator,压控振荡器
+varactor,变容管
+tail current,尾电流
+common-mode resonance,共模谐振
+flicker noise,闪烁噪声
+transconductance,跨导
+figure of merit,品质因数
+divider,分频器
+duty cycle,占空比
+slew rate,压摆率
+die photo,芯片照片

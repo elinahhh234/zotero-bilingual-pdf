@@ -1,0 +1,15 @@
+{
+  "engine": "claude",
+  "target_lang": "zh-CN",
+  "field": "",
+  "claude_model": "claude-sonnet-5-6",
+  "claude_effort": "low",
+  "codex_model": "gpt-6.2-sol",
+  "codex_effort": "low",
+  "agy_model": "gemini-4-neon",
+  "agy_effort": "low",
+  "openai_base_url": "https://api.deepseek.com/v1",
+  "openai_api_key": "",
+  "openai_model": "deepseek-chat",
+  "concurrency": 8
+}

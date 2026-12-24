@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+last_run.log
+*.tmp
+# 个人设置,可能含 API key
+config.json
+glossary*.csv
+!glossary.circuits.example.csv
+journal_ranks.json

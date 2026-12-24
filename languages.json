@@ -1,0 +1,8 @@
+[
+  {"code": "zh-CN", "label": "中文", "english": "Simplified Chinese"},
+  {"code": "de", "label": "Deutsch(德文)", "english": "German"},
+  {"code": "fr", "label": "Français(法文)", "english": "French"},
+  {"code": "es", "label": "Español(西班牙文)", "english": "Spanish"},
+  {"code": "it", "label": "Italiano(意大利文)", "english": "Italian"},
+  {"code": "nl", "label": "Nederlands(荷兰文)", "english": "Dutch"}
+]
