@@ -185,6 +185,18 @@ function isTranslationFile(item) {
   return !!item?.isPDFAttachment?.() && isTranslation(item);
 }
 
+/* 译文附件的标记和条目上的绿色"译"区分开:灰色圆形,写目标语言(中、DE、NL……) */
+function fileBadge(badge, item) {
+  const code = /_([a-z]{2})(?:-[a-z]+)?_dual\.pdf$/i.exec(item.attachmentFilename || "")?.[1].toLowerCase();
+  badge.textContent = !code ? "译" : code === "zh" ? "中" : code.toUpperCase();
+  badge.style.background = "#8b919c";
+  badge.style.borderRadius = "999px";
+  if (badge.textContent.length > 1) {
+    badge.style.width = "auto";
+    badge.style.padding = "0 .45em";
+  }
+}
+
 function hasTranslation(item) {
   if (!item?.isRegularItem?.()) return false;
   return item.getAttachments().some(id => {
@@ -213,6 +225,7 @@ async function addBadges(win) {
             badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;" +
               "width:1.45em;height:1.45em;margin-inline-start:.45em;border-radius:3px;box-sizing:border-box;" +
               "font-size:.75em;line-height:1;font-weight:600;background:#0d9488;color:#fff;";
+            if (!item.isRegularItem()) fileBadge(badge, item);
             cell.appendChild(badge);
           }
         }
