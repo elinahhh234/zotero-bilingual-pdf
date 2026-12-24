@@ -249,9 +249,12 @@ function removeBadges(win) {
   view.tree?.invalidate();
 }
 
-/* ---- "期刊分区"列(中科院分区只对中文读者有意义,目标语言不是中文时改为影响因子 IF):会议显示缩写,期刊查本地的 journal_ranks.json,不联网 ---- */
+/* ---- "期刊分区"列(中科院分区只对中文读者有意义,目标语言不是中文时改用 JCR 分区):会议显示缩写,期刊查本地的 journal_ranks.json,不联网 ---- */
 const RANK_COLORS = { "SCI": ["#0d9488", "#fff"], "1区": ["#e64c4c", "#fff"], "2区": ["#f0932b", "#fff"],
-  "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"], IF: ["#e64c4c", "#fff"] };
+  "3区": ["#f5c542", "#5c4300"], "4区": ["#b8bcc4", "#fff"], conference: ["#5b6ee1", "#fff"], IF: ["#6b7280", "#fff"] };
+// 不同学科的影响因子不能直接比大小,所以按 JCR 学科内分区上色,和中科院 1–4 区同色
+for (const n of [1, 2, 3, 4]) RANK_COLORS["Q" + n] = RANK_COLORS[n + "区"];
+const IF_TEXT = /^\d+\.\d(?: (Q[1-4]))?$/;
 let rankTable = null;
 let rankColumns = [];
 
@@ -264,7 +267,7 @@ async function loadRanks() {
   // 没有这个文件时期刊留空
   const raw = await IOUtils.exists(rootPath("journal_ranks.json")) ? await readJSON("journal_ranks.json") : { journals: [] };
   return {
-    showIF: (await languageState()).code !== "zh-CN",
+    useJCR: (await languageState()).code !== "zh-CN",
     edition: raw.edition,
     ifEdition: raw.if_edition,
     journals: new Map(raw.journals.map(j => [plainName(j.name), j])),
@@ -320,8 +323,9 @@ function findRank(item) {
 }
 
 function impactFactor(item) {
-  const value = findRank(item)?.journal?.if;
-  return value == null ? "" : Number(value).toFixed(1);
+  const journal = findRank(item)?.journal;
+  if (journal?.if == null) return "";
+  return Number(journal.if).toFixed(1) + (journal.jcr ? " " + journal.jcr : "");
 }
 
 /* 单元格的值同时用来排序,所以分区写在前面 */
@@ -329,23 +333,26 @@ function rankText(item) {
   const { journal, conference } = findRank(item) || {};
   if (conference) return conference.tag;
   if (!journal) return "";
-  if (rankTable.showIF) return impactFactor(item);
-  return [journal.zone && journal.zone + "区", journal.sci && "SCI"].filter(Boolean).join(" ");
+  const zone = rankTable.useJCR ? journal.jcr : journal.zone && journal.zone + "区";
+  return [zone, journal.sci && "SCI"].filter(Boolean).join(" ");
 }
 
 function rankTip(text) {
-  if (/^\d+\.\d$/.test(text)) return rankTable?.ifEdition || "";
+  const quartile = /(?:^| )(Q[1-4])(?: |$)/.exec(text)?.[1];
+  if (quartile || IF_TEXT.test(text)) {
+    const place = { Q1: "前 25%", Q2: "25–50%", Q3: "50–75%", Q4: "后 25%" }[quartile];
+    return [rankTable?.ifEdition, place && `JCR ${quartile}:影响因子排在同学科${place}`].filter(Boolean).join("\n");
+  }
   const conference = rankTable?.conferences.find(c => c.tag === text);
-  return conference ? conference.name : /区|SCI$/.test(text) ? rankTable?.edition || "" : text || "";
+  return conference ? conference.name : /区|SCI$/.test(text) ? (!rankTable?.useJCR && rankTable?.edition) || "" : text || "";
 }
 
 async function addRankColumn() {
   const table = await loadRanks();
   if (!alive || rankColumns.length) return;
   rankTable = table;
-  registerRankColumn("journalRank", table.showIF ? "IF" : "期刊分区", false, rankText);
-  // 中文时另有一列影响因子,默认隐藏,右键列标题可以打开;其他语言时上面那列已经是 IF
-  if (!table.showIF) registerRankColumn("impactFactor", "影响因子", true, impactFactor);
+  registerRankColumn("journalRank", table.useJCR ? "JCR 分区" : "期刊分区", false, rankText);
+  registerRankColumn("impactFactor", "影响因子", true, impactFactor);  // 默认隐藏,右键列标题可以打开
 }
 
 function registerRankColumn(dataKey, label, hidden, dataProvider) {
@@ -364,14 +371,14 @@ function registerRankColumn(dataKey, label, hidden, dataProvider) {
       const cell = doc.createElement("span");
       cell.className = `cell ${column.className}`;
       cell.title = rankTip(data);
-      for (const text of (data || "").split(" ").reverse()) {
+      const value = IF_TEXT.exec(data);
+      for (const text of value ? [data] : (data || "").split(" ").reverse()) {
         if (!text) continue;
-        const isIF = /^\d+\.\d$/.test(text);
-        const [background, color] = RANK_COLORS[isIF ? "IF" : text] || RANK_COLORS.conference;
+        const [background, color] = RANK_COLORS[value ? value[1] || "IF" : text] || RANK_COLORS.conference;
         const tag = doc.createElement("span");
         tag.className = "bilingual-pdf-rank";
-        tag.textContent = isIF ? "IF " + text : text;
-        tag.style.cssText = "display:inline-block;padding:0 .45em;margin-inline-end:.3em;border-radius:3px;" +
+        tag.textContent = text;
+        tag.style.cssText = "display:inline-block;padding:0 .45em;margin-inline-end:.3em;border-radius:3px;white-space:nowrap;" +
           `font-size:.85em;line-height:1.5;font-weight:600;background:${background};color:${color};`;
         cell.appendChild(tag);
       }
