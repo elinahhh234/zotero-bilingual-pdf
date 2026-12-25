@@ -105,6 +105,7 @@ OPEN = []  # 用过的引擎,结束时(无论成败)清理
 class Engine:
     """每个请求运行一次命令行工具,并统计成功和失败次数。子类只管命令和怎么读结果。"""
     timeout = 300
+    stopped = False  # 已经失败、正在退出时置为真,不再开新的请求
 
     def __init__(self, cfg, workdir):
         self.lock = threading.Lock()
@@ -144,14 +145,16 @@ class Engine:
 
     def ask(self, prompt):
         for attempt in range(2):
+            if self.stopped:
+                raise TranslateError("已停止")
             try:
                 with self.slots:
                     text = self.once(prompt)
                 with self.lock:
                     self.ok += 1
                 return text
-            except (TranslateError, subprocess.TimeoutExpired) as e:
-                error = str(e)
+            except Exception as e:  # 包括命令行工具中途被删或升级、输出格式变了:都要计入失败次数
+                error = str(e) or type(e).__name__
                 time.sleep(2)
         logging.warning("request failed: %s", error)
         with self.lock:
@@ -395,8 +398,8 @@ async def run(pdf, outdir, pages, ignore_cache, lang=None, split_refs=True):
                 raise TranslateError(str(event.get("error")))
             if event["type"] == "finish":
                 result = event["translate_result"]
-            elif "overall_progress" in event and int(event["overall_progress"]) > last:
-                last = int(event["overall_progress"])
+            elif min(99, int(event.get("overall_progress", -1))) > last:  # 100 留给完成:后面还要排参考文献
+                last = min(99, int(event["overall_progress"]))
                 emit(type="progress", percent=last, stage=str(event.get("stage", "")))
         if not result or not result.dual_pdf_path:
             raise TranslateError("引擎没有生成对照 PDF")
@@ -418,6 +421,43 @@ async def run(pdf, outdir, pages, ignore_cache, lang=None, split_refs=True):
              requests=codex.ok if codex else None, failed=codex.failed if codex else 0)
 
 
+def kill_children():
+    import psutil
+    for child in psutil.Process().children(recursive=True):
+        try:
+            child.kill()
+        except psutil.Error:
+            pass
+
+
+def finish(code):
+    """清理后立刻退出。不走 asyncio 的正常收尾:它会先等参考文献线程,最多 5 分钟,插件那边就一直显示“翻译中”。"""
+    for engine in OPEN:
+        engine.stopped = True
+    if code:
+        kill_children()  # 先停掉还在跑的请求
+    for engine in OPEN:
+        try:
+            engine.close()
+        except Exception:
+            logging.exception("cleanup failed")
+    kill_children()
+    sys.stdout.flush()
+    os._exit(code)
+
+
+async def guarded(a):
+    try:
+        if not a.pdf.is_file():
+            raise TranslateError(f"文件不存在:{a.pdf}")
+        await run(a.pdf.resolve(), (a.out or a.pdf.parent).resolve(), a.pages, a.ignore_cache, a.lang)
+    except BaseException as e:  # 包括取消和中断,否则日志里看不到原因
+        logging.exception("failed")
+        emit(type="error", message=str(e) or type(e).__name__)
+        finish(1)
+    finish(0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf", type=Path)
@@ -431,28 +471,7 @@ def main():
     for noisy in ("httpx", "openai", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     own_stdout()
-    code = 0
-    try:
-        if not a.pdf.is_file():
-            raise TranslateError(f"文件不存在:{a.pdf}")
-        asyncio.run(run(a.pdf.resolve(), (a.out or a.pdf.parent).resolve(), a.pages, a.ignore_cache, a.lang))
-    except BaseException as e:  # 包括取消和中断,否则日志里看不到原因
-        logging.exception("failed")
-        emit(type="error", message=str(e) or type(e).__name__)
-        code = 1
-    for engine in OPEN:
-        try:
-            engine.close()
-        except Exception:
-            logging.exception("cleanup failed")
-    import psutil
-    for child in psutil.Process().children(recursive=True):
-        try:
-            child.kill()
-        except psutil.Error:
-            pass
-    sys.stdout.flush()
-    os._exit(code)
+    asyncio.run(guarded(a))
 
 
 if __name__ == "__main__":

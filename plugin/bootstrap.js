@@ -177,7 +177,8 @@ function removeMenu(win) {
 
 /* ---- 标题后面的绿色"译"徽标:条目下有译文 PDF 就显示(沉浸式翻译的译文也算) ---- */
 function isTranslation(a) {
-  return /(dual|_translation)\.pdf$/i.test(a.attachmentFilename || "") || a.hasTag("BabelDOC_translated");
+  // 前面必须有分隔符:individual.pdf、residual.pdf 这类原文不是译文
+  return /[_\-.](?:dual|translation)\.pdf$/i.test(a.attachmentFilename || "") || a.hasTag("BabelDOC_translated");
 }
 
 /* 译文附件自己那一行也标"译":标题被截断时靠它和原件区分 */
@@ -417,10 +418,13 @@ function removeRankColumn() {
   rankTable = null;
 }
 
-/* 选中 PDF 就用它;选中条目就找第一个不是译文的 PDF */
+/* 选中 PDF 就用它;选中条目或译文就找条目下第一个不是译文的 PDF */
 async function sourcePDF(item) {
-  if (item.isPDFAttachment()) return item;
-  if (!item.isRegularItem()) return null;
+  if (item.isPDFAttachment()) {
+    if (!isTranslation(item)) return item;
+    item = item.parentItem;  // 不把译文再翻译一遍
+  }
+  if (!item?.isRegularItem?.()) return null;
   const best = await item.getBestAttachments();
   return best.find(a => a.isPDFAttachment() && !isTranslation(a)) || null;
 }
@@ -445,7 +449,7 @@ async function translateItems(items, win) {
     pw.startCloseTimer(5000);
     return [];
   }
-  const { code: lang } = await languageState();  // 排队后再改语言,不影响已经排队的
+  const { code: lang, label } = await languageState();  // 排队后再改语言,不影响已经排队的
   const suffix = `_${lang}_dual.pdf`;
   const jobs = [];
   for (const pdf of sources.values()) {
@@ -457,14 +461,14 @@ async function translateItems(items, win) {
     pending.add(pdf.id);
     const ui = notify("排队中:" + pdf.attachmentFilename);
     setStatus(pdf, { state: "waiting", text: "排队中" });
-    const job = queue.then(() => translateOne(pdf, ui, lang)).finally(() => pending.delete(pdf.id));
+    const job = queue.then(() => translateOne(pdf, ui, lang, label)).finally(() => pending.delete(pdf.id));
     queue = job.catch(() => {});
     jobs.push(job);
   }
   return Promise.all(jobs);
 }
 
-async function translateOne(pdf, { pw, line }, lang) {
+async function translateOne(pdf, { pw, line }, lang, label) {
   let outdir;
   try {
     if (!alive) throw new Error("插件已停用");
@@ -526,7 +530,6 @@ async function translateOne(pdf, { pw, line }, lang) {
     }
     const added = await Zotero.Attachments.importFromFile(options);
     // Zotero 按标题给附件排序:标题以原文的标题开头,译文就紧跟在原文后面
-    const label = (await languageState()).languages.find(l => l.code === lang)?.label || lang;
     const name = pdf.getField("title") || pdf.attachmentFilename;
     added.setField("title", `${name} - ${label}对照`);
     added.addTag("BabelDOC_translated");
@@ -551,6 +554,7 @@ async function translateOne(pdf, { pw, line }, lang) {
   }
   finally {
     current = null;
-    if (outdir) await IOUtils.remove(outdir, { recursive: true, ignoreAbsent: true });
+    // 临时文件夹删不掉(例如被杀毒软件占用)不影响结果
+    if (outdir) await IOUtils.remove(outdir, { recursive: true, ignoreAbsent: true }).catch(e => Zotero.logError(e));
   }
 }

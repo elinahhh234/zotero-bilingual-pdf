@@ -34,7 +34,7 @@
 
 ## 使用
 
-右键一篇或多篇论文 → **翻译成左右对照 PDF**。多篇会排队,翻译时不要关闭 Zotero。失败时标题后显示红色“翻译失败”,鼠标放上去看原因。
+右键一篇或多篇论文 → **翻译成左右对照 PDF**。多篇会排队,翻译时不要关闭 Zotero。选中译文再点翻译,会改用同一条目下的原文。失败时标题后显示红色“翻译失败”,鼠标放上去看原因。
 
 右键 → **对照翻译设置**,可以换目标语言、模型和 effort,下一篇生效。
 
@@ -76,6 +76,15 @@
 - 参考文献异常:`config.json` 加 `"split_refs": false`
 
 `config.json` 可能含 API key,已经在 `.gitignore` 里,不要发给别人。
+
+## 改代码以后
+测试不联网、不花额度,翻译请求发给本机的假模型:
+```powershell
+node tests\test_plugin.js
+.venv\Scripts\python.exe tests\test_translate.py
+```
+改过 `plugin\`:先改 `plugin\manifest.json` 里的版本号,再运行 `python build_xpi.py` 重新打包,然后在 Zotero 里重新安装。
+只改 `translate.py`、`refs.py`、`mathfuse.py` 不用重装,下一篇生效。
 
 ## 许可证
 
